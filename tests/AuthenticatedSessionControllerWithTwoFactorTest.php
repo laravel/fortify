@@ -342,6 +342,52 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends OrchestraTestCase
         $this->assertNull(Auth::getUser());
     }
 
+    public function test_pending_challenge_is_discarded_when_two_factor_was_disabled_meanwhile()
+    {
+        $user = UserWithTwoFactor::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+        ]);
+
+        $response = $this->withSession([
+            'login.id' => $user->id,
+            'login.remember' => false,
+        ])->withoutExceptionHandling()->post('/two-factor-challenge', [
+            'code' => '123456',
+        ]);
+
+        $response->assertRedirect('/two-factor-challenge')
+            ->assertSessionMissing('login.id');
+        $this->assertNull(Auth::getUser());
+
+        $this->withSession(['login.id' => $user->id])->withoutExceptionHandling()
+            ->get('/two-factor-challenge')
+            ->assertRedirect('/login');
+    }
+
+    public function test_code_is_rejected_without_error_when_only_recovery_codes_remain()
+    {
+        $user = UserWithTwoFactor::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+            'two_factor_recovery_codes' => encrypt(json_encode(['valid-code'])),
+        ]);
+
+        $response = $this->withSession([
+            'login.id' => $user->id,
+            'login.remember' => false,
+        ])->withoutExceptionHandling()->post('/two-factor-challenge', [
+            'code' => '123456',
+        ]);
+
+        $response->assertRedirect('/two-factor-challenge')
+            ->assertSessionHas('login.id')
+            ->assertSessionHasErrors(['code']);
+        $this->assertNull(Auth::getUser());
+    }
+
     public function test_two_factor_challenge_requires_a_challenged_user()
     {
         $response = $this->withSession([])->withoutExceptionHandling()->get('/two-factor-challenge');
