@@ -3,12 +3,15 @@
 namespace Laravel\Fortify\Tests;
 
 use Database\Factories\UserFactory;
+use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiter;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Sleep;
@@ -143,6 +146,120 @@ class AuthenticatedSessionControllerTest extends OrchestraTestCase
 
         $response->assertStatus(429);
         $response->assertJsonValidationErrors(['email']);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_login_attempts_are_throttled_per_user(bool $twoFactor)
+    {
+        $this->assertLoginAttemptsAreThrottledPerUser($twoFactor);
+    }
+
+    #[DefineEnvironment('withLoginLimiter')]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_published_login_limiter_throttles_attempts_per_user(bool $twoFactor)
+    {
+        require_once __DIR__.'/../stubs/FortifyServiceProvider.php';
+
+        (new \App\Providers\FortifyServiceProvider($this->app))->boot();
+
+        $this->assertLoginAttemptsAreThrottledPerUser($twoFactor);
+    }
+
+    protected function assertLoginAttemptsAreThrottledPerUser(bool $twoFactor)
+    {
+        if (! $twoFactor) {
+            $this->withoutTwoFactorAuthentication($this->app);
+        }
+
+        Auth::provider('normalizing', fn ($app, $config) => new class($app['hash'], $config['model']) extends EloquentUserProvider
+        {
+            public function retrieveByCredentials(array $credentials)
+            {
+                return parent::retrieveByCredentials(str_replace("\u{200B}", '', $credentials));
+            }
+        });
+
+        config(['auth.providers.users.driver' => 'normalizing']);
+
+        User::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+        ]);
+
+        foreach (range(1, 5) as $attempt) {
+            $this->postJson('/login', [
+                'email' => 'tay'.str_repeat("\u{200B}", $attempt).'lor@laravel.com',
+                'password' => 'wrong',
+            ])->assertStatus(422);
+        }
+
+        foreach (['wrong', 'secret'] as $password) {
+            $this->postJson('/login', [
+                'email' => "taylor@\u{200B}laravel.com",
+                'password' => $password,
+            ])->assertStatus(429);
+        }
+
+        $this->assertGuest();
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_login_attempts_are_throttled_when_authenticating_with_a_custom_callback(bool $twoFactor)
+    {
+        if (! $twoFactor) {
+            $this->withoutTwoFactorAuthentication($this->app);
+        }
+
+        config(['fortify.username' => 'login']);
+
+        Auth::provider('without-login-column', fn ($app, $config) => new class($app['hash'], $config['model']) extends EloquentUserProvider
+        {
+            public function retrieveByCredentials(array $credentials)
+            {
+                throw_if(array_key_exists('login', $credentials), new QueryException('testing', 'select', [], new \Exception('Unknown column [login].')));
+
+                return parent::retrieveByCredentials($credentials);
+            }
+        });
+
+        config(['auth.providers.users.driver' => 'without-login-column']);
+
+        Fortify::authenticateUsing(function (Request $request) {
+            $user = User::where('email', $request->login)
+                ->orWhere('name', $request->login)
+                ->first();
+
+            return $user && Hash::check($request->password, $user->password) ? $user : null;
+        });
+
+        $this->beforeApplicationDestroyed(fn () => Fortify::$authenticateUsingCallback = null);
+
+        User::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+        ]);
+
+        $this->postJson('/login', ['login' => 'taylor@laravel.com', 'password' => 'secret'])->assertSuccessful();
+
+        Auth::guard()->logout();
+
+        foreach (range(1, 5) as $attempt) {
+            $this->postJson('/login', ['login' => 'taylor', 'password' => 'wrong'])->assertStatus(422);
+        }
+
+        $this->postJson('/login', ['login' => 'taylor', 'password' => 'secret'])->assertStatus(429);
+
+        $this->assertGuest();
+    }
+
+    protected function withLoginLimiter($app)
+    {
+        $app['config']->set('fortify.limiters.login', 'login');
     }
 
     #[DataProvider('usernameProvider')]

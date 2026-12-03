@@ -3,6 +3,8 @@
 namespace Laravel\Fortify;
 
 use Illuminate\Cache\RateLimiter;
+use Illuminate\Contracts\Auth\StatefulGuard;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -82,6 +84,17 @@ class LoginRateLimiter
     }
 
     /**
+     * Get the throttle key for the given request, for use by the application's login rate limiter.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return string
+     */
+    public function throttleKeyFor(Request $request)
+    {
+        return $this->throttleKey($request);
+    }
+
+    /**
      * Get the throttle key for the given request.
      *
      * @param  \Illuminate\Http\Request  $request
@@ -89,6 +102,45 @@ class LoginRateLimiter
      */
     protected function throttleKey(Request $request)
     {
-        return Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+        $username = $request->input(Fortify::username());
+
+        [$cachedUsername, $key] = $request->attributes->get('fortify.login_throttle_key', [null, null]);
+
+        if ($key === null || $cachedUsername !== $username) {
+            $user = $this->resolveUser($request);
+
+            $key = $user
+                ? 'user:'.$user->getAuthIdentifier().'|'.$request->ip()
+                : Str::transliterate(Str::lower(is_string($username) ? $username : '').'|'.$request->ip());
+
+            $request->attributes->set('fortify.login_throttle_key', [$username, $key]);
+        }
+
+        return $key;
+    }
+
+    /**
+     * Resolve the user the given login request refers to.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return \Illuminate\Contracts\Auth\Authenticatable|null
+     */
+    protected function resolveUser(Request $request)
+    {
+        $username = $request->input(Fortify::username());
+
+        $guard = app(StatefulGuard::class);
+
+        if (! is_string($username) || $username === '' || ! method_exists($guard, 'getProvider')) {
+            return null;
+        }
+
+        try {
+            return $guard->getProvider()->retrieveByCredentials([
+                Fortify::username() => config('fortify.lowercase_usernames') ? Str::lower($username) : $username,
+            ]);
+        } catch (QueryException) {
+            return null;
+        }
     }
 }
