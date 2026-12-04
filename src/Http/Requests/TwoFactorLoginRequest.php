@@ -55,7 +55,7 @@ class TwoFactorLoginRequest extends FormRequest
      */
     public function hasValidCode()
     {
-        return $this->code && tap(app(TwoFactorAuthenticationProvider::class)->verify(
+        return $this->code && ! empty($this->challengedUser()->two_factor_secret) && tap(app(TwoFactorAuthenticationProvider::class)->verify(
             Fortify::currentEncrypter()->decrypt($this->challengedUser()->two_factor_secret), $this->code
         ), function ($result) {
             if ($result) {
@@ -98,7 +98,8 @@ class TwoFactorLoginRequest extends FormRequest
         $model = app(StatefulGuard::class)->getProvider()->getModel();
 
         return $this->session()->has('login.id') &&
-            $model::find($this->session()->get('login.id'));
+            ($user = $model::find($this->session()->get('login.id'))) &&
+            $this->hasTwoFactorCredentials($user);
     }
 
     /**
@@ -115,13 +116,27 @@ class TwoFactorLoginRequest extends FormRequest
         $model = app(StatefulGuard::class)->getProvider()->getModel();
 
         if (! $this->session()->has('login.id') ||
-            ! $user = $model::find($this->session()->get('login.id'))) {
+            ! ($user = $model::find($this->session()->get('login.id'))) ||
+            ! $this->hasTwoFactorCredentials($user)) {
+            $this->session()->forget(['login.id', 'login.remember']);
+
             throw new HttpResponseException(
                 app(FailedTwoFactorLoginResponse::class)->toResponse($this)
             );
         }
 
         return $this->challengedUser = $user;
+    }
+
+    /**
+     * Determine if the user still has a way to pass the two factor challenge.
+     *
+     * @param  mixed  $user
+     * @return bool
+     */
+    protected function hasTwoFactorCredentials($user)
+    {
+        return ! empty($user->two_factor_secret) || ! empty($user->two_factor_recovery_codes);
     }
 
     /**
