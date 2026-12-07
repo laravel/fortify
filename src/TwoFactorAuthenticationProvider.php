@@ -72,20 +72,20 @@ class TwoFactorAuthenticationProvider implements TwoFactorAuthenticationProvider
             $this->engine->setWindow($customWindow);
         }
 
+        $key = 'fortify.2fa_timestep.'.hash_hmac('sha256', $secret, (string) config('app.key'));
+
         $timestamp = $this->engine->verifyKeyNewer(
-            $secret, $code, optional($this->cache)->get($key = 'fortify.2fa_codes.'.md5($code))
+            $secret, $code, rescue(fn () => optional($this->cache)->get($key)) ?? 0
         );
 
-        if ($timestamp !== false) {
-            if ($timestamp === true) {
-                $timestamp = $this->engine->getTimestamp();
-            }
-
-            optional($this->cache)->put($key, $timestamp, ($this->engine->getWindow() ?: 1) * 60);
-
-            return true;
+        if ($timestamp === false) {
+            return false;
         }
 
-        return false;
+        rescue(fn () => optional($this->cache)->put(
+            $key, $timestamp, ($this->engine->getWindow() * 2 + 1) * $this->engine->getKeyRegeneration()
+        ));
+
+        return true;
     }
 }
