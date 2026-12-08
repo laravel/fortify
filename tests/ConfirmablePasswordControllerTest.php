@@ -7,7 +7,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Date;
 use Laravel\Fortify\Fortify;
-use Orchestra\Testbench\Attributes\DefineEnvironment;
 use Orchestra\Testbench\Attributes\WithConfig;
 use Orchestra\Testbench\Attributes\WithMigration;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -180,7 +179,7 @@ class ConfirmablePasswordControllerTest extends OrchestraTestCase
             ->assertStatus(429);
     }
 
-    #[DefineEnvironment('withConfirmPasswordLimiter')]
+    #[WithConfig('fortify.limiters.confirm-password', '2,1', defer: false)]
     public function test_password_confirmation_rate_limiter_can_be_configured()
     {
         for ($i = 0; $i < 2; $i++) {
@@ -192,11 +191,6 @@ class ConfirmablePasswordControllerTest extends OrchestraTestCase
         $this->actingAs($this->user)
             ->postJson('/user/confirm-password', ['password' => 'invalid'])
             ->assertStatus(429);
-    }
-
-    protected function withConfirmPasswordLimiter($app)
-    {
-        $app['config']->set('fortify.limiters.confirm-password', '2,1');
     }
 
     public static function invalidPasswordInputProvider(): array
