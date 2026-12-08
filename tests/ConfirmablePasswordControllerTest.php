@@ -166,6 +166,33 @@ class ConfirmablePasswordControllerTest extends OrchestraTestCase
         $response->assertSessionMissing('auth.password_confirmed_at');
     }
 
+    public function test_password_confirmation_is_rate_limited()
+    {
+        for ($i = 0; $i < 6; $i++) {
+            $this->actingAs($this->user)
+                ->postJson('/user/confirm-password', ['password' => 'invalid'])
+                ->assertStatus(422);
+        }
+
+        $this->actingAs($this->user)
+            ->postJson('/user/confirm-password', ['password' => 'secret'])
+            ->assertStatus(429);
+    }
+
+    #[WithConfig('fortify.limiters.confirm-password', '2,1', defer: false)]
+    public function test_password_confirmation_rate_limiter_can_be_configured()
+    {
+        for ($i = 0; $i < 2; $i++) {
+            $this->actingAs($this->user)
+                ->postJson('/user/confirm-password', ['password' => 'invalid'])
+                ->assertStatus(422);
+        }
+
+        $this->actingAs($this->user)
+            ->postJson('/user/confirm-password', ['password' => 'invalid'])
+            ->assertStatus(429);
+    }
+
     public static function invalidPasswordInputProvider(): array
     {
         return [

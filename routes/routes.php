@@ -38,6 +38,7 @@ Route::group(['middleware' => config('fortify.middleware', ['web'])], function (
     $twoFactorLimiter = config('fortify.limiters.two-factor');
     $passkeyLimiter = config('fortify.limiters.passkeys');
     $verificationLimiter = config('fortify.limiters.verification', '6,1');
+    $confirmPasswordLimiter = config('fortify.limiters.confirm-password', '6,1');
 
     Route::post(RoutePath::for('login', '/login'), [AuthenticatedSessionController::class, 'store'])
         ->middleware(array_filter([
@@ -126,7 +127,7 @@ Route::group(['middleware' => config('fortify.middleware', ['web'])], function (
         ->name('password.confirmation');
 
     Route::post(RoutePath::for('password.confirm', '/user/confirm-password'), [ConfirmablePasswordController::class, 'store'])
-        ->middleware([config('fortify.auth_middleware', 'auth').':'.config('fortify.guard')])
+        ->middleware([config('fortify.auth_middleware', 'auth').':'.config('fortify.guard'), 'throttle:'.$confirmPasswordLimiter])
         ->name('password.confirm.store');
 
     // Two Factor Authentication...
