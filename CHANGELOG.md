@@ -1,6 +1,12 @@
 # Release Notes
 
-## [Unreleased](https://github.com/laravel/fortify/compare/v1.44.0...1.x)
+## [Unreleased](https://github.com/laravel/fortify/compare/v1.45.0...1.x)
+
+## [v1.45.0](https://github.com/laravel/fortify/compare/v1.44.0...v1.45.0) - 2026-12-08
+
+* [1.x] Scope two factor code cache to the user's secret by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/fortify/pull/722
+* [1.x] Throttle password confirmation attempts by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/fortify/pull/726
+* [1.x] Throttle login attempts by the resolved user by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/fortify/pull/723
 
 ## [v1.44.0](https://github.com/laravel/fortify/compare/v1.43.0...v1.44.0) - 2026-11-23
 
