@@ -275,7 +275,14 @@ class AuthenticatedSessionControllerTest extends OrchestraTestCase
 
         $request = Request::create('/login', 'POST', ['email' => $username], server: ['REMOTE_ADDR' => '192.168.0.1']);
 
-        self::assertSame($expectedResult.'|192.168.0.1', $method->invoke($loginRateLimiter, $request));
+        $key = $method->invoke($loginRateLimiter, $request);
+
+        self::assertSame(
+            hash_hmac('sha256', $expectedResult.'|192.168.0.1', (string) config('app.key')),
+            $key
+        );
+        self::assertStringNotContainsString($expectedResult, $key);
+        self::assertStringNotContainsString('192.168.0.1', $key);
     }
 
     public static function usernameProvider(): array

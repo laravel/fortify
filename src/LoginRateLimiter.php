@@ -113,6 +113,12 @@ class LoginRateLimiter
                 ? 'user:'.$user->getAuthIdentifier().'|'.$request->ip()
                 : Str::transliterate(Str::lower(is_string($username) ? $username : '').'|'.$request->ip());
 
+            // Hash the key so the username / user ID and IP address are not
+            // written to the cache (or recorded by cache instrumentation)
+            // in plain text. A keyed hash prevents guessing a username and
+            // IP pair and looking the resulting key up in the cache.
+            $key = hash_hmac('sha256', $key, (string) config('app.key'));
+
             $request->attributes->set('fortify.login_throttle_key', [$username, $key]);
         }
 
