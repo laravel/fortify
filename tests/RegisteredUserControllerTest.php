@@ -86,4 +86,25 @@ class RegisteredUserControllerTest extends OrchestraTestCase
         $this->assertAuthenticatedAs($user);
         $response->assertCookie(Auth::guard()->getRecallerName());
     }
+
+    public function test_non_string_usernames_are_not_lowercased()
+    {
+        app('config')->set('fortify.lowercase_usernames', true);
+
+        $this->double(CreatesNewUsers::class)
+            ->expects('create')
+            ->with([
+                'email' => ['TAYLOR@LARAVEL.COM'],
+                'password' => 'password',
+            ])
+            ->returns($user = UserFactory::new()->create());
+
+        $response = $this->post('/register', [
+            'email' => ['TAYLOR@LARAVEL.COM'],
+            'password' => 'password',
+        ]);
+
+        $response->assertRedirect('/home');
+        $this->assertAuthenticatedAs($user);
+    }
 }
