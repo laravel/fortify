@@ -152,4 +152,18 @@ class NewPasswordControllerTest extends OrchestraTestCase
         $response->assertStatus(302);
         $response->assertRedirect(Fortify::redirects('password-reset', route('login')));
     }
+
+    public function test_non_string_email_is_rejected_when_lowercasing_usernames()
+    {
+        Config::set('fortify.lowercase_usernames', true);
+
+        $response = $this->post('/reset-password', [
+            'token' => 'token',
+            'email' => ['taylor@laravel.com'],
+            'password' => 'password',
+        ]);
+
+        $response->assertStatus(302);
+        $response->assertSessionHasErrors(['email']);
+    }
 }
