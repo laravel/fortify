@@ -53,7 +53,7 @@ class RegisteredUserController extends Controller
     public function store(Request $request,
                           CreatesNewUsers $creator): RegisterResponse
     {
-        if (config('fortify.lowercase_usernames') && $request->has(Fortify::username())) {
+        if (config('fortify.lowercase_usernames') && is_string($request->{Fortify::username()})) {
             $request->merge([
                 Fortify::username() => Str::lower($request->{Fortify::username()}),
             ]);
