@@ -48,4 +48,25 @@ class ProfileInformationControllerTest extends OrchestraTestCase
 
         $response->assertStatus(200);
     }
+
+    public function test_non_string_email_address_is_not_lowercased()
+    {
+        app('config')->set('fortify.lowercase_usernames', true);
+
+        $user = UserFactory::new()->create();
+
+        $this->double(UpdatesUserProfileInformation::class, UpdateUserProfileInformation::class)
+            ->expects('update')
+            ->with($user, [
+                'name' => 'Taylor Otwell',
+                'email' => ['TAYLOR@LARAVEL.COM'],
+            ]);
+
+        $response = $this->withoutExceptionHandling()->actingAs($user)->putJson('/user/profile-information', [
+            'name' => 'Taylor Otwell',
+            'email' => ['TAYLOR@LARAVEL.COM'],
+        ]);
+
+        $response->assertStatus(200);
+    }
 }
