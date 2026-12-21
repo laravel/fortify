@@ -16,7 +16,7 @@ Use `search-docs` for detailed Laravel Fortify patterns and documentation.
 
 ## Usage
 
-- **Routes**: Use `list-routes` with `only_vendor: true` and `action: "Fortify"` to see all registered endpoints
+- **Routes**: Run `php artisan route:list --only-vendor --action=Fortify` to see all registered endpoints
 - **Actions**: Check `app/Actions/Fortify/` for customizable business logic (user creation, password validation, etc.)
 - **Config**: See `config/fortify.php` for all options including features, guards, rate limiters, and username field
 - **Contracts**: Look in `Laravel\Fortify\Contracts\` for overridable response classes (`LoginResponse`, `LogoutResponse`, etc.)
